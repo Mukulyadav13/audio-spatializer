@@ -1,0 +1,21 @@
+-- Neon PostgreSQL Database Schema for Audio Spatializer
+
+CREATE TABLE IF NOT EXISTS projects (
+  id VARCHAR(255) PRIMARY KEY,
+  name VARCHAR(255) NOT NULL,
+  effect_id VARCHAR(100) NOT NULL,
+  effect_name VARCHAR(255) NOT NULL,
+  slug VARCHAR(255) NOT NULL,
+  format VARCHAR(50) DEFAULT 'mp3',
+  file_size BIGINT DEFAULT 0,
+  audio_url TEXT,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS presets (
+  id VARCHAR(255) PRIMARY KEY,
+  name VARCHAR(255) NOT NULL,
+  effect_id VARCHAR(100) NOT NULL,
+  settings JSONB NOT NULL,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
