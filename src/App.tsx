@@ -40,7 +40,7 @@ function Shell() {
             <span className="font-display text-base font-bold tracking-tight text-white">
               Audio
               <span className="bg-linear-to-r from-violet-400 to-cyan-300 bg-clip-text text-transparent">
-                Spatializer
+                Orbit
               </span>
             </span>
           </a>
@@ -133,7 +133,7 @@ function Shell() {
 
       <footer className="border-t border-white/10 py-8">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 text-center text-xs text-slate-500 sm:flex-row">
-          <span>AudioSpatializer — transform your audio into a new dimension.</span>
+          <span>AudioOrbit — transform your audio into a new dimension.</span>
           <span>100% in-browser processing · MP3 128–320 kbps · lossless WAV</span>
         </div>
       </footer>

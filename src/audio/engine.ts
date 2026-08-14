@@ -1,4 +1,4 @@
-// AudioSpatializer processing engine.
+// AudioOrbit processing engine.
 // Real DSP using OfflineAudioContext rendering + granular time-domain processing.
 // Every render passes through a transparent brickwall limiter and is loudness-
 // normalized so no effect clips and all outputs are consistent and clean.

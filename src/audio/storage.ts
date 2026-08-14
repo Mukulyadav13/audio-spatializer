@@ -12,7 +12,7 @@ export type SavedProject = {
   blob: Blob;
 };
 
-const DB_NAME = "audiospatializer";
+const DB_NAME = "audioorbit";
 const STORE = "projects";
 
 function openDb(): Promise<IDBDatabase> {

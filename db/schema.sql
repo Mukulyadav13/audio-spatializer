@@ -1,4 +1,4 @@
--- Neon PostgreSQL Database Schema for Audio Spatializer
+-- Neon PostgreSQL Database Schema for AudioOrbit
 
 CREATE TABLE IF NOT EXISTS projects (
   id VARCHAR(255) PRIMARY KEY,
