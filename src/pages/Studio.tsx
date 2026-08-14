@@ -128,19 +128,50 @@ export default function Studio() {
             </h3>
 
             {s.status === "processing" ? (
-              <div>
-                <div className="mb-3 flex items-center justify-between text-sm">
+              <div className="space-y-3 rounded-xl border border-white/10 bg-black/40 p-4">
+                <div className="flex items-center justify-between text-sm">
                   <span className="flex items-center gap-2 font-medium text-white">
-                    <span className="h-2 w-2 animate-ping rounded-full bg-violet-400" />
-                    {s.progressLabel}
+                    <span className="relative flex h-2.5 w-2.5">
+                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-violet-400 opacity-75" />
+                      <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-violet-500" />
+                    </span>
+                    {s.progressLabel || "Processing audio..."}
                   </span>
-                  <span className="font-mono text-xs text-slate-400">{Math.round(s.progress * 100)}%</span>
+                  <span className="font-mono text-sm font-bold text-violet-300">
+                    {Math.round(s.progress * 100)}%
+                  </span>
                 </div>
-                <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
+
+                {/* Progress time bar */}
+                <div className="relative h-3.5 w-full overflow-hidden rounded-full border border-white/10 bg-slate-900/80 p-0.5 shadow-inner">
                   <div
-                    className="h-full rounded-full transition-all duration-300"
-                    style={{ width: `${s.progress * 100}%`, backgroundColor: accent, boxShadow: `0 0 12px ${accent}` }}
+                    className="h-full rounded-full transition-all duration-150 ease-out"
+                    style={{
+                      width: `${Math.max(4, Math.min(100, s.progress * 100))}%`,
+                      backgroundImage: `linear-gradient(90deg, #8b5cf6, ${accent}, #06b6d4)`,
+                      boxShadow: `0 0 16px ${accent}aa`,
+                    }}
                   />
+                </div>
+
+                {/* Time remaining & speed statistics bar */}
+                <div className="grid grid-cols-3 gap-2 pt-1 text-center font-mono text-[11px]">
+                  <div className="rounded-lg border border-white/5 bg-white/[0.02] px-2 py-1.5">
+                    <span className="block text-[10px] uppercase tracking-wider text-slate-500 font-sans">Elapsed</span>
+                    <span className="text-slate-200">{s.elapsedSeconds.toFixed(1)}s</span>
+                  </div>
+                  <div className="rounded-lg border border-violet-500/30 bg-violet-500/10 px-2 py-1.5">
+                    <span className="block text-[10px] font-semibold uppercase tracking-wider text-violet-300 font-sans">Time Left</span>
+                    <span className="font-bold text-violet-200">
+                      {s.remainingSeconds > 0 ? `${s.remainingSeconds.toFixed(1)}s` : "Calculating..."}
+                    </span>
+                  </div>
+                  <div className="rounded-lg border border-white/5 bg-white/[0.02] px-2 py-1.5">
+                    <span className="block text-[10px] uppercase tracking-wider text-slate-500 font-sans">Speed</span>
+                    <span className="text-cyan-300">
+                      {s.renderSpeed > 0 ? `${s.renderSpeed.toFixed(1)}x` : "Fast"}
+                    </span>
+                  </div>
                 </div>
               </div>
             ) : (

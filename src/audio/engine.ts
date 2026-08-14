@@ -20,7 +20,14 @@ function toStereo(buffer: AudioBuffer): AudioBuffer {
   return out;
 }
 
-async function renderGraph(buffer: AudioBuffer, rate: number, build: BuildFn): Promise<AudioBuffer> {
+export type ProgressCallback = (ratio: number, phase: string) => void;
+
+async function renderGraph(
+  buffer: AudioBuffer,
+  rate: number,
+  build: BuildFn,
+  onProgress?: ProgressCallback
+): Promise<AudioBuffer> {
   const duration = buffer.duration / rate;
   const length = Math.max(1, Math.ceil(duration * TARGET_RATE));
   const ctx = new OfflineAudioContext(2, length, TARGET_RATE);
@@ -42,7 +49,25 @@ async function renderGraph(buffer: AudioBuffer, rate: number, build: BuildFn): P
 
   build(ctx, src, bus);
   src.start(0);
-  return await ctx.startRendering();
+
+  onProgress?.(0.25, "Rendering audio DSP...");
+
+  // Progress ticker for smooth real-time progress & time remaining
+  const startTime = performance.now();
+  // Estimated rendering time based on audio duration (OfflineAudioContext is ~15x to 50x real-time)
+  const estimatedRenderMs = Math.max(200, (duration * 1000) / 25);
+  const timer = setInterval(() => {
+    const elapsed = performance.now() - startTime;
+    const currentRatio = Math.min(0.88, 0.25 + (elapsed / estimatedRenderMs) * 0.63);
+    onProgress?.(currentRatio, "Rendering audio DSP...");
+  }, 40);
+
+  try {
+    const rendered = await ctx.startRendering();
+    return rendered;
+  } finally {
+    clearInterval(timer);
+  }
 }
 
 async function normalizeOnly(buffer: AudioBuffer): Promise<AudioBuffer> {
@@ -78,7 +103,13 @@ function normalizePeak(buffer: AudioBuffer, target = 0.95): AudioBuffer {
 // Decorrelated stereo impulse response: early reflections + a lowpass-damped
 // noise tail. The one-pole damping removes the harsh "metallic" top end that
 // naive noise-based reverbs produce, giving a much smoother, natural tail.
+const impulseCache = new Map<string, AudioBuffer>();
+
 function impulseResponse(ctx: BaseAudioContext, seconds: number, decay: number): AudioBuffer {
+  const key = `${seconds.toFixed(2)}_${decay.toFixed(2)}`;
+  if (impulseCache.has(key)) {
+    return impulseCache.get(key)!;
+  }
   const sr = ctx.sampleRate;
   const len = Math.max(1, Math.floor(sr * seconds));
   const buf = ctx.createBuffer(2, len, sr);
@@ -97,6 +128,7 @@ function impulseResponse(ctx: BaseAudioContext, seconds: number, decay: number):
       if (tap < len) d[tap] += (Math.random() * 0.5 - 0.25) * 0.7;
     }
   }
+  impulseCache.set(key, buf);
   return buf;
 }
 
@@ -577,69 +609,82 @@ function pitchShiftBuffer(buffer: AudioBuffer, semitones: number): AudioBuffer {
 export async function processBuffer(
   buffer: AudioBuffer,
   effectId: string,
-  params: Record<string, number>
+  params: Record<string, number>,
+  onProgress?: ProgressCallback
 ): Promise<AudioBuffer> {
+  onProgress?.(0.05, "Analyzing audio & channels...");
   const stereo = toStereo(buffer);
+  onProgress?.(0.15, "Setting up DSP node graph...");
   let out: AudioBuffer;
+
+  const run = (rate: number, build: BuildFn) => renderGraph(stereo, rate, build, onProgress);
+
   switch (effectId) {
     case "8d":
-      out = await renderGraph(stereo, 1, (c, s, o) => buildSpatial(c, s, o, params, 0));
+      out = await run(1, (c, s, o) => buildSpatial(c, s, o, params, 0));
       break;
     case "16d":
-      out = await renderGraph(stereo, 1, (c, s, o) => buildSpatial(c, s, o, params, 1));
+      out = await run(1, (c, s, o) => buildSpatial(c, s, o, params, 1));
       break;
     case "32d":
-      out = await renderGraph(stereo, 1, (c, s, o) => buildSpatial(c, s, o, params, 2));
+      out = await run(1, (c, s, o) => buildSpatial(c, s, o, params, 2));
       break;
     case "3d":
-      out = await renderGraph(stereo, 1, (c, s, o) => buildHrtf(c, s, o, params));
+      out = await run(1, (c, s, o) => buildHrtf(c, s, o, params));
       break;
     case "stereowide":
-      out = await renderGraph(stereo, 1, (c, s, o) => buildStereoWide(c, s, o, params));
+      out = await run(1, (c, s, o) => buildStereoWide(c, s, o, params));
       break;
     case "lofi":
-      out = await renderGraph(stereo, 1, (c, s, o) => buildLofi(c, s, o, params));
+      out = await run(1, (c, s, o) => buildLofi(c, s, o, params));
       break;
     case "slowed":
-      out = await renderGraph(stereo, rateFromParams(params), (_c, s, o) => s.connect(o));
+      out = await run(rateFromParams(params), (_c, s, o) => s.connect(o));
       break;
     case "slowedreverb":
-      out = await renderGraph(stereo, rateFromParams(params), (c, s, o) => buildSlowedReverb(c, s, o, params));
+      out = await run(rateFromParams(params), (c, s, o) => buildSlowedReverb(c, s, o, params));
       break;
     case "reverb":
-      out = await renderGraph(stereo, 1, (c, s, o) => buildReverb(c, s, o, params));
+      out = await run(1, (c, s, o) => buildReverb(c, s, o, params));
       break;
     case "nightcore":
-      out = await renderGraph(stereo, rateFromParams(params), (c, s, o) => buildNightcore(c, s, o, params));
+      out = await run(rateFromParams(params), (c, s, o) => buildNightcore(c, s, o, params));
       break;
     case "speedup":
-      out = await renderGraph(stereo, rateFromParams(params), (_c, s, o) => s.connect(o));
+      out = await run(rateFromParams(params), (_c, s, o) => s.connect(o));
       break;
     case "echo":
-      out = await renderGraph(stereo, 1, (c, s, o) => buildEcho(c, s, o, params));
+      out = await run(1, (c, s, o) => buildEcho(c, s, o, params));
       break;
     case "bassboost":
-      out = await renderGraph(stereo, 1, (c, s, o) => buildBassBoost(c, s, o, params));
+      out = await run(1, (c, s, o) => buildBassBoost(c, s, o, params));
       break;
     case "deepbass":
-      out = await renderGraph(stereo, 1, (c, s, o) => buildDeepBass(c, s, o, params));
+      out = await run(1, (c, s, o) => buildDeepBass(c, s, o, params));
       break;
     case "clearvoice":
-      out = await renderGraph(stereo, 1, (c, s, o) => buildClearVoice(c, s, o, params));
+      out = await run(1, (c, s, o) => buildClearVoice(c, s, o, params));
       break;
     case "vocalboost":
-      out = await renderGraph(stereo, 1, (c, s, o) => buildVocalBoost(c, s, o, params));
+      out = await run(1, (c, s, o) => buildVocalBoost(c, s, o, params));
       break;
     case "trebleboost":
-      out = await renderGraph(stereo, 1, (c, s, o) => buildTrebleBoost(c, s, o, params));
+      out = await run(1, (c, s, o) => buildTrebleBoost(c, s, o, params));
       break;
-    case "pitchshift":
-      out = await normalizeOnly(pitchShiftBuffer(stereo, params.semitones ?? 0));
+    case "pitchshift": {
+      const semitones = params.semitones ?? 0;
+      const rate = Math.pow(2, semitones / 12);
+      out = await run(rate, (_c, s, o) => s.connect(o));
       break;
+    }
     default:
-      out = await renderGraph(stereo, 1, (_c, s, o) => s.connect(o));
+      out = await run(1, (_c, s, o) => s.connect(o));
   }
-  return normalizePeak(out);
+
+  onProgress?.(0.92, "Normalizing peak levels & limiter...");
+  const finalBuffer = normalizePeak(out);
+  onProgress?.(1.0, "Done!");
+  return finalBuffer;
 }
 
 // ---------------------------------------------------------------- demo track

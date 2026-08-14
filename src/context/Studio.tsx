@@ -39,6 +39,9 @@ type StudioValue = {
   params: Record<string, number>;
   progressLabel: string;
   progress: number;
+  elapsedSeconds: number;
+  remainingSeconds: number;
+  renderSpeed: number;
   outputFormat: OutputFormat;
   bitrate: number;
   bitrates: number[];
@@ -79,6 +82,9 @@ export function StudioProvider({ children }: { children: ReactNode }) {
   const [params, setParams] = useState<Record<string, number>>({});
   const [progressLabel, setProgressLabel] = useState("");
   const [progress, setProgress] = useState(0);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [remainingSeconds, setRemainingSeconds] = useState(0);
+  const [renderSpeed, setRenderSpeed] = useState(0);
   const [outputFormat, setOutputFormatState] = useState<OutputFormat>("mp3");
   const [bitrate, setBitrateState] = useState(256);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -184,22 +190,35 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       return;
     }
     const def = getEffect(effectId)!;
+    const startTime = performance.now();
     setStatus("processing");
-    setProgress(0);
-    setProgressLabel("Analyzing Audio...");
-    await sleep(450);
-    setProgress(0.35);
-    setProgressLabel(`Applying ${def.name}...`);
-    await sleep(350);
-    setProgress(0.7);
-    setProgressLabel("Rendering Audio...");
+    setProgress(0.01);
+    setElapsedSeconds(0);
+    setRemainingSeconds(0);
+    setRenderSpeed(0);
+    setProgressLabel(`Initializing ${def.name}...`);
+
+    const handleProgress = (ratio: number, phase: string) => {
+      setProgress(ratio);
+      setProgressLabel(phase);
+      const elapsed = (performance.now() - startTime) / 1000;
+      setElapsedSeconds(elapsed);
+      if (ratio > 0.03) {
+        const totalEst = elapsed / ratio;
+        const rem = Math.max(0, totalEst - elapsed);
+        setRemainingSeconds(rem);
+        if (originalBuffer.duration > 0) {
+          const speed = (ratio * originalBuffer.duration) / Math.max(0.001, elapsed);
+          setRenderSpeed(speed);
+        }
+      }
+    };
+
     try {
-      const out = await processBuffer(originalBuffer, effectId, params);
+      const out = await processBuffer(originalBuffer, effectId, params, handleProgress);
       setProcessedBuffer(out);
-      setProgress(0.92);
-      setProgressLabel("Almost Done...");
-      await sleep(250);
       setProgress(1);
+      setRemainingSeconds(0);
       setStatus("done");
       pushToast("success", `${def.name} rendered successfully`);
     } catch {
@@ -283,6 +302,9 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       params,
       progressLabel,
       progress,
+      elapsedSeconds,
+      remainingSeconds,
+      renderSpeed,
       outputFormat,
       bitrate,
       bitrates: MP3_BITRATES,
@@ -316,6 +338,9 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       params,
       progressLabel,
       progress,
+      elapsedSeconds,
+      remainingSeconds,
+      renderSpeed,
       outputFormat,
       bitrate,
       toasts,
